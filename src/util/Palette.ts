@@ -9,6 +9,7 @@ export function loadPalette() {
 	var drag_container = document.getElementById("drag_container");
 	document.addEventListener("mousemove", (e) => {
 		if (globals.current_drag_element === null) { return; }
+		globals.lastMouse = { x: e.clientX, y: e.clientY };
 		if (!drag_container.hasChildNodes()) {
 			var clone = (<Item>globals.current_drag_element).getDragElement().cloneNode(true);
 			drag_container.appendChild(clone);

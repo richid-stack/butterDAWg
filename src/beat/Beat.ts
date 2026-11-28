@@ -19,6 +19,7 @@ export class Beat {
     version = 0;
 
     private active: string | null = null;
+    private selectedId: string | null = null;
     private mode: PlayScope = "song";
     private listeners = new Set<() => void>();
     /** the song's loop region while the pattern is playing (which borrows the transport's loop); undefined when not in pattern mode */
@@ -48,6 +49,17 @@ export class Beat {
     /** the pattern that is open in the channel rack and the piano roll */
     activePattern(): PatternData | undefined {
         return this.active === null ? undefined : this.pattern(this.active);
+    }
+
+    /** the instrument that the piano roll and the step properties are showing: the one chosen in the rack, or the first */
+    selectedInstrument(): Instrument | undefined {
+        return (this.selectedId !== null ? this.instrument(this.selectedId) : undefined) ?? this.instruments[0];
+    }
+
+    selectInstrument(id: string | null): void {
+        if (this.selectedId === id) return;
+        this.selectedId = id;
+        this.touch();
     }
 
     get scope(): PlayScope {

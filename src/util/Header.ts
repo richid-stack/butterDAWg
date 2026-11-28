@@ -6,6 +6,10 @@ import { AudioGraphWindow } from "../ui/windows/AudioGraphWindow";
 import { msToTime } from "./time";
 import { session } from "../project/session";
 import * as edit from "../project/edit";
+import { watchBeat } from "../beat/watch";
+import { newPattern, patternItems, showMenu } from "../ui/Menus";
+import { openChannelRack } from "../ui/windows/ChannelRackWindow";
+import { openPianoRoll } from "../ui/windows/PianoRollWindow";
 
 // bpm count drag functionality
 var bpm_count = document.querySelector(".bpm");
@@ -64,22 +68,44 @@ function frame() {
 }
 requestAnimationFrame(frame);
 
-// header controls scope buttons
-var scope_pat = <HTMLElement> document.querySelector(".scope_pat");
-var scope_song = document.querySelector(".scope_song");
-scope_pat.addEventListener("click", () => {
-  if (!scope_pat.classList.contains("scope_pat_clicked")){
-    scope_pat.classList.add("scope_pat_clicked");
-    scope_song.classList.remove("scope_song_clicked");
-  }
+// PAT / SONG: play the open pattern in a loop, or the playlist
+const scope_pat = document.querySelector(".scope_pat") as HTMLElement;
+const scope_song = document.querySelector(".scope_song") as HTMLElement;
+scope_pat.addEventListener("click", () => globals.beat.setScope("pattern"));
+scope_song.addEventListener("click", () => globals.beat.setScope("song"));
+
+// the pattern selector: the name of the open pattern; click for the list, wheel or the arrows for the next and the
+// previous one, drag up and down to go through them
+const patternName = document.querySelector(".header_pattern_selector > p") as HTMLElement;
+const patternSelector = document.querySelector(".header_pattern_selector") as HTMLElement;
+function stepPattern(by: number) {
+	const beat = globals.beat;
+	if (beat.patterns.length === 0) return;
+	const at = beat.patterns.findIndex((p) => p.id === beat.activePatternId);
+	const next = Math.max(0, Math.min(beat.patterns.length - 1, (at === -1 ? 0 : at) + by));
+	beat.setActivePattern(beat.patterns[next].id);
+}
+patternSelector.querySelector("#bpm_add")!.addEventListener("click", (e) => { e.stopPropagation(); stepPattern(-1); });
+patternSelector.querySelector("#bpm_sub")!.addEventListener("click", (e) => { e.stopPropagation(); stepPattern(1); });
+patternSelector.addEventListener("wheel", (e) => { e.preventDefault(); stepPattern((e as WheelEvent).deltaY > 0 ? 1 : -1); }, { passive: false });
+patternName.addEventListener("click", (e) => {
+	const box = patternSelector.getBoundingClientRect();
+	showMenu(box.left, box.bottom, patternItems());
+	e.stopPropagation();
 });
-scope_song.addEventListener("click", () => {
-  if (!scope_song.classList.contains("scope_song_clicked")){
-    scope_song.classList.add("scope_song_clicked");
-    scope_pat.classList.remove("scope_pat_clicked");
-  }
+document.getElementById("header_pattern_plus")!.addEventListener("click", () => newPattern());
+
+// the buttons and the selector show what is true now
+watchBeat(() => {
+	const beat = globals.beat;
+	scope_pat.classList.toggle("scope_pat_clicked", beat.scope === "pattern");
+	scope_song.classList.toggle("scope_song_clicked", beat.scope === "song");
+	if (!patternName.querySelector("input")) patternName.textContent = beat.activePattern()?.name ?? "No pattern";
 });
-scope_pat.click();
+
+// channel rack and piano roll
+document.querySelector(".header_rack").addEventListener("click", () => openChannelRack());
+document.querySelector(".header_pianoroll").addEventListener("click", () => openPianoRoll());
 
 // mixer
 document.querySelector(".header_mixer").addEventListener("click", () => {

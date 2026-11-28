@@ -83,6 +83,16 @@ export class Item extends Draggable implements SampleSource {
 
 	/** the mouse was let go: a clip that was being dragged onto the playlist stays there, and it can be undone */
 	onDragEnd() {
+		// a window may take the file (the channel rack makes an instrument of it)
+		if (this.isAudio) {
+			for (const take of globals.dropTargets) {
+				if (!take(this, globals.lastMouse.x, globals.lastMouse.y)) continue;
+				// the mouse may have passed over the playlist on its way: the preview clip it left there is not wanted
+				const left = globals.current_drag_element_preview;
+				if (left instanceof Sample && left.track) left.track.removeSample(left);
+				return;
+			}
+		}
 		const preview = globals.current_drag_element_preview;
 		if (preview instanceof Sample && preview.track) {
 			edit.recordAddClip(preview);

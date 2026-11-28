@@ -425,14 +425,8 @@ export class PlaylistWindow extends Window {
 			true,
 		);
 
-		// key events handler: space starts and pauses playback
+		// (space starts and pauses playback in every window: see installMenus)
 		let track_cursor = this.get(".bars_cursor");
-		this.addEventListener("keypress", (e: Event) => {
-			if ((e as KeyboardEvent).code === "Space") {
-				e.preventDefault();
-				globals.engine.toggle().catch((err) => console.error("could not start playback", err));
-			}
-		});
 
 		// Delete takes the selected clips off the playlist (undo brings them back)
 		this.addEventListener("keydown", (e: Event) => {

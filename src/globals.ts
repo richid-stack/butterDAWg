@@ -14,6 +14,9 @@ class Globals {
 	playlist: Playlist;
 	// the instruments of the channel rack and the patterns made for them
 	beat: Beat;
+	// where the mouse last was while something was being dragged from the sidebar, and who wants to take a drop of it
+	lastMouse = { x: 0, y: 0 };
+	dropTargets: Array<(item: import("./PaletteItem").Item, x: number, y: number) => boolean> = [];
 
 	tracks: Array<TrackComponent> = [];
 	channels: Array<Channel> = [];

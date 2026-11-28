@@ -98,6 +98,15 @@ const createWindow = () => {
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
 
+    // the page may ask for exactly one thing: MIDI keyboards (not sysex), for the piano roll. Nothing else.
+    const allowed = new Set(['midi'])
+    win.webContents.session.setPermissionRequestHandler((contents, permission, callback) => {
+        callback(contents === win.webContents && allowed.has(permission))
+    })
+    win.webContents.session.setPermissionCheckHandler((contents, permission) => {
+        return (!contents || contents === win.webContents) && allowed.has(permission)
+    })
+
     win.loadFile('index.html')
 
     // Closing the window with unsaved work asks the page first (it shows "Save changes?").

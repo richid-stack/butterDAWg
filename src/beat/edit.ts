@@ -164,6 +164,18 @@ export function setPattern<K extends "name" | "color" | "length" | "swing">(patt
     });
 }
 
+/** the swing of a pattern while its slider is dragged: 0.5 is straight, 0.75 the most */
+export function swingGesture(pattern: PatternData): Gesture {
+    return gesture(
+        "Change swing",
+        () => pattern.swing ?? 0.5,
+        (v) => {
+            pattern.swing = v;
+            beat().touch();
+        },
+    );
+}
+
 // ---- pattern clips (patterns on the playlist) ----------------------------------
 
 export function placePattern(track: Track, pattern: PatternData, startBeat: number, length = pattern.length): PatternClipData {
@@ -406,6 +418,32 @@ export function setSampler(instrument: Instrument, patch: Partial<SamplerSetting
     history().execute({ label, redo: () => put(after), undo: () => put(before) });
 }
 
+/** the sampler's settings while a slider is dragged (an envelope time); one undo step. Nothing redraws while it is dragged. */
+export function samplerGesture(instrument: Instrument, label = "Change instrument"): Gesture {
+    return gesture<SamplerSettings>(
+        label,
+        () => ({ ...instrument.sampler }),
+        (s) => {
+            instrument.sampler = { ...s };
+            beat().touch();
+        },
+        sameJson,
+    );
+}
+
+/** the settings of a zone while a slider is dragged */
+export function zoneGesture(zone: Zone, label = "Change sample"): Gesture {
+    return gesture<ZoneSettings>(
+        label,
+        () => ({ ...zone.settings }),
+        (s) => {
+            zone.settings = { ...s };
+            beat().touch();
+        },
+        sameJson,
+    );
+}
+
 /** Adds a sample to an instrument as a zone (over the whole keyboard unless `settings` say otherwise). */
 export function addZone(instrument: Instrument, path: string, settings: Partial<ZoneSettings> = {}): Zone {
     const zone = new Zone({ ...wholeKeyboardZone(), ...settings }, path);
@@ -417,6 +455,24 @@ export function addZone(instrument: Instrument, path: string, settings: Partial<
         },
         undo: () => {
             instrument.removeZone(zone);
+            beat().touch();
+        },
+    });
+    return zone;
+}
+
+/** The instrument plays this one sample from now on, over the whole keyboard (a sample dropped on its row). */
+export function replaceSample(instrument: Instrument, path: string): Zone {
+    const before = [...instrument.zones];
+    const zone = new Zone(wholeKeyboardZone(), path);
+    history().execute({
+        label: "Replace sample",
+        redo: () => {
+            instrument.zones = [zone];
+            beat().touch();
+        },
+        undo: () => {
+            instrument.zones = before;
             beat().touch();
         },
     });
