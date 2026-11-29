@@ -15,6 +15,12 @@ import { Item } from "../../PaletteItem";
 import { TrackComponent } from "../../Track";
 import { Color } from "../misc/Color";
 import { toolbarButtonOptions, Window, WindowType } from "../misc/window";
+import * as beatEdit from "../../beat/edit";
+import { PatternClipData } from "../../beat/data";
+import { watchBeat } from "../../beat/watch";
+import { frameThrottle } from "../dom";
+import { drawPatternClips } from "./patternClips";
+import { openChannelRack } from "./ChannelRackWindow";
 
 /* 
 	a selection can either be:
@@ -46,6 +52,8 @@ export class PlaylistWindow extends Window {
 	private lastMousePos: { x: number; y: number };
 	private selection: Selection;
 	private unsubscribe: Array<() => void> = [];
+	/** the patterns placed on the playlist that are selected */
+	private patternSelection = new Set<PatternClipData>();
 
 	constructor() {
 		super(false);
@@ -61,6 +69,16 @@ export class PlaylistWindow extends Window {
 		// a new project replaces the tracks; an edit, an undo or a redo changes what they show
 		this.unsubscribe.push(session.onLoaded(() => this.rebuild()));
 		this.unsubscribe.push(session.onRefresh(() => this.refresh()));
+		// a pattern was edited, placed or moved
+		const redraw = frameThrottle(() => this.beatChanged());
+		this.unsubscribe.push(watchBeat(redraw));
+		}
+
+		private beatChanged() {
+			// clips that are gone cannot stay selected
+			const present = new Set(globals.playlist.getTracks().flatMap((t) => t.getPatternClips()));
+			for (const clip of [...this.patternSelection]) if (!present.has(clip)) this.patternSelection.delete(clip);
+			this.update();
 		}
 
 		onClose() {
@@ -368,7 +386,7 @@ export class PlaylistWindow extends Window {
 		});
 		this.get(".tracks_canvas").addEventListener("mousedown", (e) => {
 			// oh my god...
-			if ((target = this.getCurrentHoverSample()) && e.buttons === 1) {
+			if ((target = this.getCurrentHoverSample()) && e.buttons === 1 && !this.patternAt(e)) {
 				current_drag_element = target as Sample;
 				drag_start = edit.clipPlace(current_drag_element);
 				drag_offset =
@@ -436,6 +454,11 @@ export class PlaylistWindow extends Window {
 				key.preventDefault();
 				edit.deleteClips(this.selection.samples);
 				this.selection = {};
+			}
+			if (this.patternSelection.size > 0) {
+				key.preventDefault();
+				beatEdit.deletePatternClips([...this.patternSelection]);
+				this.patternSelection.clear();
 			}
 		});
 
@@ -532,10 +555,158 @@ export class PlaylistWindow extends Window {
 			} as toolbarButtonOptions,
 		);
 
+		this.installPatternClips();
 		this.update();
 
 		this.setContentSize(1200, 700);
 		this.setMinWindowSize(450, 100);
+	}
+
+	// ---- patterns on the playlist ---------------------------------------------------------
+	//
+	// click an empty place: the open pattern is put there (drag to make it longer, it repeats)
+	// click a pattern: select it; drag to move it, drag its right edge to resize it
+	// right click or Delete: take it off; double click: open it in the channel rack
+
+	/** what is under the mouse: a pattern placed on a track, and which part of it */
+	private patternAt(e: MouseEvent): { clip: PatternClipData; track: Track; part: "body" | "end" } | null {
+		const base = cumulativeOffset(this.get(".tracks_canvas"));
+		const x = e.clientX - base.left + this.scroll;
+		const y = e.clientY - base.top + this.get(".tracks").scrollTop;
+		let top = 0;
+		const tracks = globals.playlist.getTracks();
+		for (let i = 0; i < tracks.length; i++) {
+			const height = globals.tracks[i].getHeight();
+			if (y >= top && y < top + height) {
+				const clips = tracks[i].getPatternClips();
+				for (let j = clips.length - 1; j >= 0; j--) {
+					const left = beats_to_px(clips[j].startBeat);
+					const right = left + beats_to_px(clips[j].length);
+					if (x >= left && x <= right) {
+						return { clip: clips[j], track: tracks[i], part: x >= right - Math.min(6, (right - left) / 3) ? "end" : "body" };
+					}
+				}
+				return null;
+			}
+			top += height;
+		}
+		return null;
+	}
+
+	/** the track under the mouse's height */
+	private trackAtY(e: MouseEvent): Track | null {
+		const base = cumulativeOffset(this.get(".tracks_canvas"));
+		let y = e.clientY - base.top + this.get(".tracks").scrollTop;
+		const tracks = globals.playlist.getTracks();
+		for (let i = 0; i < tracks.length; i++) {
+			y -= globals.tracks[i].getHeight();
+			if (y < 0) return tracks[i];
+		}
+		return null;
+	}
+
+	private installPatternClips() {
+		const canvas = this.get(".tracks_canvas");
+		let drag: { kind: "move" | "resize" | "place"; clip: PatternClipData; from: beatEdit.PatternClipPlace; offset: number } | null = null;
+		const beat = () => globals.beat;
+		// the grid the playlist snaps to, in beats
+		const gridBeats = () => {
+			let space = globals.xsnap;
+			while (space > 80) space /= 2;
+			return space / globals.xsnap;
+		};
+
+		canvas.addEventListener(
+			"mousedown",
+			(e: MouseEvent) => {
+				if (globals.current_drag_element !== null) return;
+				const base = cumulativeOffset(canvas);
+				const hit = this.patternAt(e);
+
+				if (e.button === 2) {
+					if (hit) {
+						beatEdit.deletePatternClips([hit.clip]);
+						this.patternSelection.delete(hit.clip);
+					}
+					return;
+				}
+				if (e.button !== 0) return;
+
+				if (hit) {
+					this.selection = {};
+					this.patternSelection = new Set([hit.clip]);
+					const place = beatEdit.patternClipPlace(hit.clip);
+					if (place) {
+						drag = {
+							kind: hit.part === "end" ? "resize" : "move",
+							clip: hit.clip,
+							from: place,
+							offset: px_to_beats(e.clientX - base.left + this.scroll) - hit.clip.startBeat,
+						};
+					}
+					this.updatePlaylist();
+					return;
+				}
+				// an empty place: when nothing else is there, the open pattern goes down
+				if (this.getCurrentHoverSample()) return;
+				const pattern = beat().activePattern();
+				const track = this.trackAtY(e);
+				if (!pattern || !track) return;
+				this.selection = {};
+				const start = px_to_beats(snap(e.clientX - base.left + this.scroll));
+				// putting a pattern down and stretching it is one undo step, recorded when the mouse is let go
+				const clip: PatternClipData = { pattern: pattern.id, startBeat: Math.max(0, start), length: pattern.length };
+				track.addPatternClip(clip);
+				this.patternSelection = new Set([clip]);
+				const place = beatEdit.patternClipPlace(clip)!;
+				drag = { kind: "place", clip, from: place, offset: 0 };
+				beat().touch();
+			},
+			true,
+		);
+
+		const move = (e: MouseEvent) => {
+			if (!drag || e.buttons !== 1) return;
+			const base = cumulativeOffset(canvas);
+			const beatAtMouse = px_to_beats(e.clientX - base.left + this.scroll);
+			const grid = gridBeats();
+			if (drag.kind === "resize" || drag.kind === "place") {
+				const end = Math.round(beatAtMouse / grid) * grid;
+				drag.clip.length = Math.max(grid, end - drag.clip.startBeat);
+			} else {
+				drag.clip.startBeat = Math.max(0, Math.round((beatAtMouse - drag.offset) / grid) * grid);
+				const track = this.trackAtY(e);
+				const current = beatEdit.patternClipPlace(drag.clip);
+				if (track && current && track !== current.track) {
+					current.track.removePatternClip(drag.clip);
+					track.addPatternClip(drag.clip);
+				}
+			}
+			beat().touch();
+		};
+		const up = () => {
+			if (drag?.kind === "place") {
+				const now = beatEdit.patternClipPlace(drag.clip);
+				if (now) beatEdit.recordPlacedPattern(now.track, drag.clip);
+			} else if (drag) {
+				beatEdit.recordPatternClipChange(drag.from, drag.kind === "resize" ? "Resize pattern" : "Move pattern");
+			}
+			drag = null;
+		};
+		document.addEventListener("mousemove", move);
+		document.addEventListener("mouseup", up);
+		this.unsubscribe.push(() => {
+			document.removeEventListener("mousemove", move);
+			document.removeEventListener("mouseup", up);
+		});
+
+		canvas.addEventListener("dblclick", (e: MouseEvent) => {
+			const hit = this.patternAt(e);
+			if (!hit) return;
+			beat().setActivePattern(hit.clip.pattern);
+			openChannelRack();
+		});
+		canvas.addEventListener("contextmenu", (e: MouseEvent) => e.preventDefault());
 	}
 
 	private getScrollPercent() {
@@ -817,6 +988,7 @@ export class PlaylistWindow extends Window {
 					trackHeight - sampleTitleBarHeight,
 				);
 			}
+			drawPatternClips(ctx, globals.beat, track.getPatternClips(), current_offset, trackHeight, o, playlist.width, this.patternSelection);
 			current_offset += trackHeight;
 		});
 
@@ -926,7 +1098,20 @@ export class PlaylistWindow extends Window {
 		});
 	}
 
+	/** the playlist is at least 100 beats long, and always has room after the last thing on it */
+	private fitLength() {
+		let furthest = 0;
+		for (const track of globals.playlist.getTracks()) {
+			for (const s of track.getSamples()) {
+				if (s.isLoaded()) furthest = Math.max(furthest, s.getStartBeat() + s.getDurationBeats());
+			}
+			for (const c of track.getPatternClips()) furthest = Math.max(furthest, c.startBeat + c.length);
+		}
+		this.maxBeats = Math.max(100, Math.ceil(furthest) + 64);
+	}
+
 	update() {
+		this.fitLength();
 		this.updatePlaylist();
 		this.updateBarLabels();
 		this.updateScrollBars();

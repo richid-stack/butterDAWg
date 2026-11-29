@@ -229,6 +229,21 @@ export function recordPatternClipChange(from: PatternClipPlace, label = "Move pa
     beat().touch();
 }
 
+/** A pattern clip was put on a track by dragging (it is already there): keep it as one step. */
+export function recordPlacedPattern(track: Track, clip: PatternClipData): void {
+    history().record({
+        label: "Place pattern",
+        undo: () => {
+            track.removePatternClip(clip);
+            beat().touch();
+        },
+        redo: () => {
+            track.addPatternClip(clip);
+            beat().touch();
+        },
+    });
+}
+
 export function deletePatternClips(clips: PatternClipData[]): void {
     const places = clips.map(patternClipPlace).filter((p): p is PatternClipPlace => p !== null);
     if (places.length === 0) return;
