@@ -8,6 +8,7 @@ import { session } from "../project/session";
 import { globals } from "../globals";
 import * as beatEdit from "../beat/edit";
 import { editText } from "./misc/editText";
+import { exportWav } from "../project/exportAudio";
 
 export interface MenuItem {
     label?: string;
@@ -41,6 +42,16 @@ async function fileItems(): Promise<MenuItem[]> {
         { label: "Save", shortcut: MOD + "S", action: () => void session.save() },
         { label: "Save as…", shortcut: MOD + "Shift+S", action: () => void session.saveAs() },
         { label: "Collect and save", action: () => void session.collectAndSave() },
+        { separator: true },
+        {
+            label: "Export WAV…",
+            shortcut: MOD + "E",
+            sub: [
+                { label: "24-bit", action: () => void exportWav("pcm24") },
+                { label: "16-bit", action: () => void exportWav("pcm16") },
+                { label: "32-bit float", action: () => void exportWav("float32") },
+            ],
+        },
     ];
 }
 
@@ -206,6 +217,7 @@ export function installMenus(): void {
         else if ((key === "z" && e.shiftKey) || key === "y") edit.redo();
         else if (key === "s" && !e.shiftKey) void session.save();
         else if (key === "s" && e.shiftKey) void session.saveAs();
+        else if (key === "e") void exportWav("pcm24");
         else if (key === "o") void session.openProject();
         else if (key === "n") void session.newProject();
         else handled = false;

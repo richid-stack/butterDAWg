@@ -281,48 +281,63 @@ export function wholeKeyboardZone(rootKey = 60): ZoneSettings {
 }
 
 export function addInstrument(spec: NewInstrument): Instrument {
+    return addInstruments([spec], "Add instrument " + spec.name)[0];
+}
+
+/** Adds several instruments in one step (a drum kit); undo takes them all away. */
+export function addInstruments(specs: NewInstrument[], label: string): Instrument[] {
     const b = beat();
     const mixer = globals.mixer;
-    const instrument = new Instrument(b.ctx, b.newId("i"), spec.name, spec.color ?? COLOURS[b.instruments.length % COLOURS.length], samplerFor(spec));
-    for (const path of spec.paths ?? []) instrument.addZone(new Zone(wholeKeyboardZone(spec.rootKey ?? 60), path));
+    const used = new Set<number>();
+    for (const other of b.instruments) if (other.channel !== null) used.add(other.channel);
+    const taken = (i: number) => used.has(i) || globals.playlist.getTracks().some((t) => t.getTarget() === mixer.getChannels()[i]);
+    let channels = mixer.getChannels().length;
 
-    // the first channel that nothing plays into; a new channel when they are all taken
-    let channel: number | null;
-    let created = false;
-    if (spec.channel !== undefined) {
-        channel = spec.channel;
-    } else {
-        const used = new Set<number>();
-        for (const other of b.instruments) if (other.channel !== null) used.add(other.channel);
-        const taken = (i: number) => used.has(i) || globals.playlist.getTracks().some((t) => t.getTarget() === mixer.getChannels()[i]);
-        const free = mixer.getChannels().findIndex((_, i) => !taken(i));
-        channel = free;
-        if (free === -1) {
-            channel = mixer.getChannels().length;
-            created = true;
-        }
-    }
-    instrument.channel = channel;
-    let made = false;
-    history().execute({
-        label: "Add instrument " + spec.name,
-        redo: () => {
-            // the new channel is made once; undoing leaves it (an empty channel does no harm), redoing finds it again
-            if (created && !made) {
-                mixer.newChannel().setName(spec.name);
-                made = true;
+    const made = specs.map((spec, n) => {
+        const instrument = new Instrument(b.ctx, b.newId("i", n), spec.name, spec.color ?? COLOURS[(b.instruments.length + n) % COLOURS.length], samplerFor(spec));
+        for (const path of spec.paths ?? []) instrument.addZone(new Zone(wholeKeyboardZone(spec.rootKey ?? 60), path));
+        // the first channel that nothing plays into; a new channel when they are all taken
+        let channel: number | null;
+        let created = false;
+        if (spec.channel !== undefined) {
+            channel = spec.channel;
+        } else {
+            const free = mixer.getChannels().findIndex((_, i) => !taken(i));
+            if (free === -1) {
+                channel = channels++;
+                created = true;
+            } else {
+                channel = free;
             }
-            b.instruments.push(instrument);
-            b.connect(instrument, mixer);
+        }
+        if (channel !== null) used.add(channel);
+        instrument.channel = channel;
+        return { instrument, spec, created, madeChannel: false };
+    });
+
+    history().execute({
+        label,
+        redo: () => {
+            // the new channels are made once; undoing leaves them (an empty channel does no harm), redoing finds them again
+            for (const m of made) {
+                if (m.created && !m.madeChannel) {
+                    mixer.newChannel().setName(m.spec.name);
+                    m.madeChannel = true;
+                }
+                b.instruments.push(m.instrument);
+                b.connect(m.instrument, mixer);
+            }
             b.touch();
         },
         undo: () => {
-            b.instruments.splice(b.instruments.indexOf(instrument), 1);
-            instrument.connectTo(null);
+            for (const m of [...made].reverse()) {
+                b.instruments.splice(b.instruments.indexOf(m.instrument), 1);
+                m.instrument.connectTo(null);
+            }
             b.touch();
         },
     });
-    return instrument;
+    return made.map((m) => m.instrument);
 }
 
 function samplerFor(spec: NewInstrument): SamplerSettings {

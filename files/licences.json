@@ -7,6 +7,12 @@
       "library": "Starter samples",
       "licence": null,
       "credit": "Came with the butterDAWg repository; the author and licence of these files have not been recorded yet."
+    },
+    {
+      "path": "starter-kit",
+      "library": "butterDAWg starter kit",
+      "licence": "CC0-1.0",
+      "credit": "Synthesised by scripts/make-starter-kit.cjs from sine waves and noise; made for this project, free to use in any music."
     }
   ]
 }

@@ -35,6 +35,18 @@ contextBridge.exposeInMainWorld("bridge", {
             clearRecovery: () => ipcRenderer.invoke("project:clearRecovery"),
             setDirty: (dirty) => ipcRenderer.invoke("project:setDirty", dirty),
         },
+        // the sample libraries the user added: folders that are read where they are
+        libraries: {
+            list: () => ipcRenderer.invoke("library:list"),
+            add: () => ipcRenderer.invoke("library:add"),
+            remove: (id) => ipcRenderer.invoke("library:remove", id),
+            setBundle: (id, bundle) => ipcRenderer.invoke("library:setBundle", id, bundle),
+        },
+        // exporting audio: the user picks the file in a dialog, and only that file can then be written
+        exports: {
+            pickFile: (suggestedName, extension) => ipcRenderer.invoke("export:pickFile", suggestedName, extension),
+            writeFile: (path, bytes) => ipcRenderer.invoke("export:writeFile", path, bytes),
+        },
         app: {
             // the window is being closed while there is unsaved work; the page asks the user
             onCloseRequested: (callback) => ipcRenderer.on("app:close-requested", () => callback()),

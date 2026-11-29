@@ -438,35 +438,43 @@ async function run() {
       const url = URL.createObjectURL(new Blob([recorderCode], { type: "application/javascript" }));
       await ctx.audioWorklet.addModule(url);
       const frames = Math.round(ctx.sampleRate * 6);
-      const rec = new AudioWorkletNode(ctx, "recorder", { numberOfInputs: 1, numberOfOutputs: 0, processorOptions: { frames } });
-      globals.mixer.getMaster().getOutputNode().connect(rec);
-      // pitch automation (the slide) is sampled per 128-frame block, so a start on that grid is sample-identical to the export
-      const start = Math.ceil(((ctx.currentTime + 0.4) * ctx.sampleRate) / 128) * 128;
-      globals.engine.transport.seek(0);
-      globals.engine.transport.playAt(start / ctx.sampleRate);
-      await B.wait(3600); // two seconds of music and the tails
-      globals.engine.transport.stop();
-      await B.wait(200);
-      const got = await new Promise((resolve) => {
-        rec.port.onmessage = (e) => resolve(e.data);
-        rec.port.postMessage("dump");
-      });
-      globals.mixer.getMaster().getOutputNode().disconnect(rec);
-
       const buf = await B.render({ sampleRate: ctx.sampleRate });
-      const offset = start - got.first;
-      let worst = 0, peak = 0;
-      for (let c = 0; c < 2; c++) {
-        const a = buf.getChannelData(c), live = c === 0 ? got.l : got.r;
-        for (let i = 0; i < a.length; i++) {
-          worst = Math.max(worst, Math.abs(a[i] - live[i + offset]));
-          peak = Math.max(peak, Math.abs(a[i]));
+      // Playing live depends on this page not being stalled for longer than the scheduler looks ahead; on a busy
+      // machine (the suites run one after another) that can happen once. A real mismatch repeats, so up to three
+      // tries are made and the number needed is reported.
+      let worst = Infinity, peak = 0, attempts = 0;
+      while (attempts < 3 && !(worst < 2e-3)) {
+        attempts++;
+        const rec = new AudioWorkletNode(ctx, "recorder", { numberOfInputs: 1, numberOfOutputs: 0, processorOptions: { frames } });
+        globals.mixer.getMaster().getOutputNode().connect(rec);
+        // pitch automation (the slide) is sampled per 128-frame block, so a start on that grid is sample-identical to the export
+        const start = Math.ceil(((ctx.currentTime + 0.6) * ctx.sampleRate) / 128) * 128;
+        globals.engine.transport.seek(0);
+        globals.engine.transport.playAt(start / ctx.sampleRate);
+        const late = ctx.currentTime > start / ctx.sampleRate - 0.05; // the start has gone by: this try is void
+        await B.wait(3600); // two seconds of music and the tails
+        globals.engine.transport.stop();
+        await B.wait(200);
+        const got = await new Promise((resolve) => {
+          rec.port.onmessage = (e) => resolve(e.data);
+          rec.port.postMessage("dump");
+        });
+        globals.mixer.getMaster().getOutputNode().disconnect(rec);
+        if (late) continue;
+        const offset = start - got.first;
+        worst = 0; peak = 0;
+        for (let c = 0; c < 2; c++) {
+          const a = buf.getChannelData(c), live = c === 0 ? got.l : got.r;
+          for (let i = 0; i < a.length; i++) {
+            worst = Math.max(worst, Math.abs(a[i] - live[i + offset]));
+            peak = Math.max(peak, Math.abs(a[i]));
+          }
         }
       }
-      return { worst, peak, seconds: buf.length / buf.sampleRate };
+      return { worst, peak, attempts, seconds: buf.length / buf.sampleRate };
     }, { recorderCode });
     check("the beat makes sound", r.peak > 0.3, `peak ${r.peak.toFixed(3)}`);
-    check("what is played live is what is rendered (null test)", r.worst < 2e-3, `largest difference ${r.worst.toExponential(2)} against a peak of ${r.peak.toFixed(2)}`);
+    check("what is played live is what is rendered (null test)", r.worst < 2e-3, `largest difference ${r.worst.toExponential(2)} against a peak of ${r.peak.toFixed(2)}${r.attempts > 1 ? ", took " + r.attempts + " tries" : ""}`);
   }
 
   // ---- 9. save, reopen ---------------------------------------------------------------

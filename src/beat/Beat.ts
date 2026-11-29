@@ -66,11 +66,15 @@ export class Beat {
         return this.mode;
     }
 
-    /** An id that no instrument or pattern uses yet: "i1", "i2" ... / "p1", "p2" ... */
-    newId(prefix: "i" | "p"): string {
+    /** An id that no instrument or pattern uses yet: "i1", "i2" ... / "p1", "p2" ... (`skip` of them are left out, for several made at once) */
+    newId(prefix: "i" | "p", skip = 0): string {
         const used = new Set<string>([...this.instruments.map((i) => i.id), ...this.patterns.map((p) => p.id)]);
         let n = (prefix === "i" ? this.instruments.length : this.patterns.length) + 1;
-        while (used.has(prefix + n)) n++;
+        // `skip` ids further on: for instruments that are made together before any of them is added
+        for (let left = skip + 1; ; n++) {
+            if (used.has(prefix + n)) continue;
+            if (--left === 0) break;
+        }
         return prefix + n;
     }
 

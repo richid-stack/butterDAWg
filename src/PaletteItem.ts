@@ -18,9 +18,16 @@ export class Item extends Draggable implements SampleSource {
 	children: Array<Item>;
 	title: string;
 	private opening = false;
+	/** set by the browser: what a right click on a row does */
+	static onContextMenu: ((item: Item, x: number, y: number) => void) | null = null;
+	/** what a right click on this row does, when it is not the usual (a library's own menu) */
+	contextHandler: ((x: number, y: number) => void) | null = null;
+	/** a folder of a library lists only the folders and the audio in it: libraries are full of files that are not sounds */
+	readonly audioOnly: boolean;
 
-	constructor(title: string, path: string, isDirectory: boolean, indent = 0) {
+	constructor(title: string, path: string, isDirectory: boolean, indent = 0, audioOnly = false) {
 		super();
+		this.audioOnly = audioOnly;
 		this.path = path;
 		this.isDirectory = isDirectory;
 		this.isAudio = !isDirectory && isAudioFile(title);
@@ -65,6 +72,16 @@ export class Item extends Draggable implements SampleSource {
 	}
 
 	initializeEventListeners() {
+		this.element.addEventListener("contextmenu", (e) => {
+			if (this.contextHandler) {
+				e.preventDefault();
+				this.contextHandler(e.clientX, e.clientY);
+				return;
+			}
+			if (!Item.onContextMenu || !(this.isDirectory || this.isAudio)) { return; }
+			e.preventDefault();
+			Item.onContextMenu(this, e.clientX, e.clientY);
+		});
 		this.element.addEventListener("click", () => {
 			if (!this.isDirectory) { return; }
 			if (this.active) {
@@ -120,7 +137,8 @@ export class Item extends Draggable implements SampleSource {
 			for (const entry of entries) {
 				// hidden files (".DS_Store", ".gitkeep") are not for the user
 				if (entry.name[0] === ".") { continue; }
-				const item = new Item(entry.name, this.path + "/" + entry.name, entry.isDirectory, this.indent + 1);
+				if (this.audioOnly && !entry.isDirectory && !isAudioFile(entry.name)) { continue; }
+				const item = new Item(entry.name, this.path + "/" + entry.name, entry.isDirectory, this.indent + 1, this.audioOnly);
 				item.appendAfter(previous);
 				previous = item.element;
 				this.children.push(item);

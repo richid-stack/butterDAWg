@@ -1,0 +1,17 @@
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    z-index: 100000;
+    max-width: 70vw;
+    padding: 8px 16px;
+    background: var(--bg-dark);
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
+    border-left: 4px solid var(--led-on);
+    border-radius: 4px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    font-size: 12px;
+}
+.toast_error { border-left-color: var(--tool-red); }

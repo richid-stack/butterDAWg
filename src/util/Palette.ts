@@ -1,6 +1,7 @@
 import { globals } from "../globals";
 import { files } from "../platform/files";
 import { Item } from "../PaletteItem";
+import { initBrowser } from "../ui/Browser";
 
 // palette functionality
 
@@ -33,5 +34,5 @@ export function loadPalette() {
 			}
 		},
 		(err) => console.error("couldn't read the palette folder", err),
-	);
+	).then(() => initBrowser());
 }

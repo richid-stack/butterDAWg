@@ -101,7 +101,9 @@ export class Draggable {
 	element: HTMLElement;
 
 	initializeDragListener() {
-		this.element.addEventListener("mousedown", () => {
+		this.element.addEventListener("mousedown", (e) => {
+			// only the main button drags; a right click opens a menu
+			if (e.button !== 0) { return; }
 			globals.current_drag_element = this;
 		});
 	}
@@ -120,7 +122,8 @@ document.addEventListener("mouseup", () => {
 	if (globals.current_drag_element !== null) {
 		globals.current_drag_element.onDragEnd();
 		drag_container.style.display = "none";
-		drag_container.firstChild.remove();
+		// a click that never moved has not made the dragged copy yet
+		drag_container.firstChild?.remove();
 		globals.current_drag_element = null;
 		globals.current_drag_element_preview = null;
 	}
