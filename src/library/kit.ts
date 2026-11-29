@@ -25,6 +25,27 @@ export const CATEGORY_COLOURS: Record<PadCategory, string> = {
     other: "#808a90",
 };
 
+/**
+ * How loud each kind of pad starts, so a whole beat has room to add up. Samples are usually normalised to the top,
+ * so a kick, an 808 and a hat that land together would add up to twice full scale at unity. These levels keep a
+ * typical beat under it; the order is the one a mix has: low end and snare up front, hats and cymbals behind.
+ */
+export const PAD_LEVELS: Record<PadCategory, number> = {
+    kick: 0.55,
+    snare: 0.55,
+    clap: 0.5,
+    rim: 0.45,
+    "hat-closed": 0.35,
+    "hat-open": 0.35,
+    perc: 0.45,
+    tom: 0.5,
+    shaker: 0.3,
+    cymbal: 0.3,
+    "808": 0.5,
+    fx: 0.4,
+    other: 0.5,
+};
+
 export const MAX_PADS = 16;
 /** the choke group that open and closed hats share, so a closed hat cuts an open one off */
 export const HAT_CHOKE_GROUP = 1;
@@ -94,6 +115,8 @@ export interface Pad {
     chokeGroup: number;
     rootKey: number;
     color: string;
+    /** the level the instrument starts at (0..1) */
+    volume: number;
 }
 
 const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
@@ -132,5 +155,6 @@ export function mapKit(files: KitFile[], maxPads = MAX_PADS): Pad[] {
         chokeGroup: category === "hat-closed" || category === "hat-open" ? HAT_CHOKE_GROUP : 0,
         rootKey: category === "808" ? (rootFromName(file.name) ?? 60) : 60,
         color: CATEGORY_COLOURS[category],
+        volume: PAD_LEVELS[category],
     }));
 }

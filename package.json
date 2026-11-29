@@ -15,7 +15,8 @@
     "smoke": "xvfb-run -a node scripts/smoke.cjs",
     "test:engine": "xvfb-run -a node scripts/engine-test.cjs",
     "test:project": "xvfb-run -a node scripts/project-test.cjs",
-    "test:beat": "xvfb-run -a node scripts/beat-test.cjs"
+    "test:beat": "xvfb-run -a node scripts/beat-test.cjs",
+    "test:gate": "xvfb-run -a node scripts/beat-gate.cjs"
   },
   "repository": {
     "type": "git",

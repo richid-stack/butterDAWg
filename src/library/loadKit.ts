@@ -26,7 +26,7 @@ export function addKit(pads: Pad[], label: string) {
     // the pattern first, so that undoing the kit is one step
     if (!globals.beat.activePattern()) beatEdit.addPattern();
     const made = beatEdit.addInstruments(
-        pads.map((p) => ({ name: p.name, paths: [p.path], mode: p.mode, color: p.color, chokeGroup: p.chokeGroup, rootKey: p.rootKey })),
+        pads.map((p) => ({ name: p.name, paths: [p.path], mode: p.mode, color: p.color, chokeGroup: p.chokeGroup, rootKey: p.rootKey, volume: p.volume })),
         label,
     );
     if (made.length > 0) globals.beat.selectInstrument(made[0].id);

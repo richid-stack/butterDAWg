@@ -47,6 +47,12 @@ jobs:
       - name: Project test (undo and redo of every edit, save and reopen, collect, recovery)
         run: xvfb-run -a -s "-screen 0 1800x1000x24" node scripts/project-test.cjs
 
+      - name: Beat test (patterns, sampler, rack, piano roll data, drum kits, export, live against render)
+        run: xvfb-run -a -s "-screen 0 1800x1000x24" node scripts/beat-test.cjs
+
+      - name: Phase 4 gate (builds an eight-bar trap beat with the mouse, saves, reopens, exports, checks the file)
+        run: xvfb-run -a -s "-screen 0 1800x1000x24" node scripts/beat-gate.cjs
+
       - name: Keep the screenshot
         if: always()
         uses: actions/upload-artifact@v4

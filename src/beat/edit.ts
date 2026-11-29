@@ -271,6 +271,8 @@ export interface NewInstrument {
     chokeGroup?: number;
     /** the key at which the sample sounds as recorded (default middle C) */
     rootKey?: number;
+    /** the level it starts at (0..1, default 1) */
+    volume?: number;
     /** a mixer channel by number, null for none; by default the first channel nothing else plays into (a new one if all are taken) */
     channel?: number | null;
 }
@@ -296,6 +298,7 @@ export function addInstruments(specs: NewInstrument[], label: string): Instrumen
     const made = specs.map((spec, n) => {
         const instrument = new Instrument(b.ctx, b.newId("i", n), spec.name, spec.color ?? COLOURS[(b.instruments.length + n) % COLOURS.length], samplerFor(spec));
         for (const path of spec.paths ?? []) instrument.addZone(new Zone(wholeKeyboardZone(spec.rootKey ?? 60), path));
+        if (spec.volume !== undefined) instrument.setVolume(spec.volume, false);
         // the first channel that nothing plays into; a new channel when they are all taken
         let channel: number | null;
         let created = false;
@@ -312,7 +315,7 @@ export function addInstruments(specs: NewInstrument[], label: string): Instrumen
         }
         if (channel !== null) used.add(channel);
         instrument.channel = channel;
-        return { instrument, spec, created, madeChannel: false };
+        return { instrument, spec, created, madeChannel: false, renamedFrom: null as string | null };
     });
 
     history().execute({
@@ -324,6 +327,12 @@ export function addInstruments(specs: NewInstrument[], label: string): Instrumen
                     mixer.newChannel().setName(m.spec.name);
                     m.madeChannel = true;
                 }
+                // a channel that still has its first name is named after what plays into it (as a new one is)
+                const channel = m.instrument.channel !== null && !m.created && m.spec.channel === undefined ? mixer.getChannels()[m.instrument.channel] : null;
+                if (channel && /^Channel \d+$/.test(channel.getName())) {
+                    m.renamedFrom = channel.getName();
+                    channel.setName(m.spec.name);
+                }
                 b.instruments.push(m.instrument);
                 b.connect(m.instrument, mixer);
             }
@@ -333,6 +342,8 @@ export function addInstruments(specs: NewInstrument[], label: string): Instrumen
             for (const m of [...made].reverse()) {
                 b.instruments.splice(b.instruments.indexOf(m.instrument), 1);
                 m.instrument.connectTo(null);
+                if (m.renamedFrom !== null && m.instrument.channel !== null) mixer.getChannels()[m.instrument.channel]?.setName(m.renamedFrom);
+                m.renamedFrom = null;
             }
             b.touch();
         },

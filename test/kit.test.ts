@@ -74,3 +74,14 @@ test("mapKit: numbers sort as numbers, and an empty folder is an empty kit", () 
     assert.deepEqual(pads.map((p) => p.name), ["Kick 1", "Kick 2", "Kick 10"]);
     assert.deepEqual(mapKit([]), []);
 });
+
+test("mapKit: every pad starts below full scale, with the low end and snare up front and hats behind", () => {
+    const pads = mapKit(
+        ["Kick.wav", "Snare.wav", "Clap.wav", "Closed Hat.wav", "Open Hat.wav", "808 F1.wav", "Crash.wav", "Mystery.wav"].map((name) => ({ name, path: "/k/" + name })),
+    );
+    for (const p of pads) assert.ok(p.volume > 0 && p.volume < 1, p.name + " starts at " + p.volume);
+    const level = (name: string) => pads.find((p) => p.name === name)!.volume;
+    assert.ok(level("Kick") > level("Closed Hat") && level("Snare") > level("Closed Hat") && level("808 F1") > level("Closed Hat"));
+    // the sum of the loudest hits of a typical beat (kick, 808, snare, hat) must leave room under full scale
+    assert.ok(level("Kick") + level("808 F1") + level("Snare") + level("Closed Hat") < 2);
+});
