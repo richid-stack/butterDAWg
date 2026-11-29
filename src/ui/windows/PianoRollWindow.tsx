@@ -364,7 +364,8 @@ export class PianoRollWindow extends Window {
         if (instrument && this.centred !== instrument.id) {
             this.centred = instrument.id;
             const mine = this.notes();
-            const centre = mine.length > 0 ? mine.map((n) => n.pitch).sort((a, b) => a - b)[Math.floor(mine.length / 2)] : 60;
+            // where its notes are; with none yet, around the note its sample is tuned to (an 808's is low down)
+            const centre = mine.length > 0 ? mine.map((n) => n.pitch).sort((a, b) => a - b)[Math.floor(mine.length / 2)] : (instrument.zones[0]?.settings.rootKey ?? 60);
             this.scrollY = (MAX_PITCH - centre) * this.rowH - this.gridHeight() / 2;
             this.scrollX = 0;
         }

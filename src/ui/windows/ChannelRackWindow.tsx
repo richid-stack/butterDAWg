@@ -369,7 +369,8 @@ export class ChannelRackWindow extends Window {
         const has = pattern.notes.some(inStep);
         if (on && !has) {
             const instrument = globals.beat.instrument(instrumentId);
-            const pitch = this.lastPitch.get(instrumentId) ?? DEFAULT_PITCH;
+            // a step plays the sample at the pitch it was recorded at, unless the pitch graph has said otherwise
+            const pitch = this.lastPitch.get(instrumentId) ?? instrument?.zones[0]?.settings.rootKey ?? DEFAULT_PITCH;
             pattern.notes.push({ instrument: instrumentId, start, length: STEP_BEATS, pitch, velocity: DEFAULT_STEP_VELOCITY });
             if (instrument) audition(instrument, pitch, DEFAULT_STEP_VELOCITY);
         } else if (!on && has) {
