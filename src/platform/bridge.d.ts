@@ -30,6 +30,16 @@ declare global {
                 clearRecovery(): Promise<void>;
                 setDirty(dirty: boolean): Promise<void>;
             };
+            libraries: {
+                list(): Promise<import("./libraries").Library[]>;
+                add(): Promise<import("./libraries").Library | null>;
+                remove(id: string): Promise<void>;
+                setBundle(id: string, bundle: boolean): Promise<void>;
+            };
+            exports: {
+                pickFile(suggestedName: string, extension: string): Promise<string | null>;
+                writeFile(path: string, bytes: Uint8Array): Promise<void>;
+            };
             app: {
                 onCloseRequested(callback: () => void): void;
                 confirmClose(): Promise<void>;

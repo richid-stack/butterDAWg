@@ -3,6 +3,8 @@ import { globals } from "./globals";
 import { loadPalette } from "./util/Palette";
 import { session } from "./project/session";
 import * as edit from "./project/edit";
+import * as beatEdit from "./beat/edit";
+import { Instrument, Zone } from "./instruments/Instrument";
 import { capture } from "./project/capture";
 import { installMenus } from "./ui/Menus";
 
@@ -16,6 +18,7 @@ import { loadPluginModule, Plugin } from "./core/Plugin";
 import { Sample } from "./core/Sample";
 import { renderProject } from "./core/renderProject";
 import { encodeWav } from "./engine/Wav";
+import { exportWav } from "./project/exportAudio";
 import { discoverPlugins } from "./util/plugins";
 import { PlaylistWindow } from "./ui/windows/PlaylistWindow";
 window.addEventListener("load", () => {
@@ -85,7 +88,7 @@ async function boot() {
 
 	// hooks for the automated tests (only present when the app is started in test mode)
 	if (window.bridge.testMode) {
-		(window as any).__bdp = { globals, Sample, Plugin, renderProject, encodeWav, session, edit, capture };
+		(window as any).__bdp = { globals, Sample, Plugin, renderProject, encodeWav, exportWav, session, edit, capture, beatEdit, Instrument, Zone };
 	}
 
 	// if the app did not close properly last time, offer to bring the work back

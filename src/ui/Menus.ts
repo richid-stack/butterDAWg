@@ -5,8 +5,12 @@
 import { projects } from "../platform/projects";
 import * as edit from "../project/edit";
 import { session } from "../project/session";
+import { globals } from "../globals";
+import * as beatEdit from "../beat/edit";
+import { editText } from "./misc/editText";
+import { exportWav } from "../project/exportAudio";
 
-interface MenuItem {
+export interface MenuItem {
     label?: string;
     shortcut?: string;
     disabled?: boolean;
@@ -38,6 +42,16 @@ async function fileItems(): Promise<MenuItem[]> {
         { label: "Save", shortcut: MOD + "S", action: () => void session.save() },
         { label: "Save as…", shortcut: MOD + "Shift+S", action: () => void session.saveAs() },
         { label: "Collect and save", action: () => void session.collectAndSave() },
+        { separator: true },
+        {
+            label: "Export WAV…",
+            shortcut: MOD + "E",
+            sub: [
+                { label: "24-bit", action: () => void exportWav("pcm24") },
+                { label: "16-bit", action: () => void exportWav("pcm16") },
+                { label: "32-bit float", action: () => void exportWav("float32") },
+            ],
+        },
     ];
 }
 
@@ -82,6 +96,66 @@ function buildItems(items: MenuItem[], close: () => void): HTMLElement[] {
     });
 }
 
+/** Shows a menu of items at a place on the screen (a right-click menu); it goes away when something is chosen or the user clicks elsewhere. */
+export function showMenu(x: number, y: number, items: MenuItem[]): void {
+    const menu = document.createElement("div");
+    menu.className = "context_menu menu_dropdown";
+    const close = () => {
+        menu.remove();
+        document.removeEventListener("mousedown", onOutside, true);
+        document.removeEventListener("keydown", onKey, true);
+    };
+    const onOutside = (e: MouseEvent) => {
+        if (!menu.contains(e.target as Node)) close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+        if (e.key === "Escape") close();
+    };
+    menu.append(...buildItems(items, close));
+    menu.style.left = x + "px";
+    menu.style.top = y + "px";
+    document.body.append(menu);
+    // keep it on the screen
+    const box = menu.getBoundingClientRect();
+    if (box.right > window.innerWidth) menu.style.left = Math.max(0, window.innerWidth - box.width - 4) + "px";
+    if (box.bottom > window.innerHeight) menu.style.top = Math.max(0, window.innerHeight - box.height - 4) + "px";
+    document.addEventListener("mousedown", onOutside, true);
+    document.addEventListener("keydown", onKey, true);
+}
+
+/** the patterns of the project, and what can be done with the open one: the PATTERNS menu and the selector's menu */
+export function patternItems(): MenuItem[] {
+    const beat = globals.beat;
+    const open = beat.activePattern();
+    const items: MenuItem[] = beat.patterns.map((p) => ({
+        label: (p.id === beat.activePatternId ? "● " : "   ") + p.name,
+        action: () => beat.setActivePattern(p.id),
+    }));
+    if (items.length > 0) items.push({ separator: true });
+    items.push(
+        { label: "New pattern", action: () => newPattern() },
+        { label: "Duplicate", disabled: !open, action: () => open && beatEdit.duplicatePattern(open) },
+        {
+            label: "Rename…",
+            disabled: !open,
+            action: () => {
+                const label = document.querySelector(".header_pattern_selector > p") as HTMLElement | null;
+                if (open && label) editText(label, open.name, (name) => beatEdit.setPattern(open, "name", name, "Rename pattern"));
+            },
+        },
+        { label: "Delete", disabled: !open, action: () => open && beatEdit.deletePattern(open) },
+    );
+    return items;
+}
+
+/** A new pattern. The first one in a project that has nothing in its playlist yet switches to PAT, so that play is not silent. */
+export function newPattern(): void {
+    const beat = globals.beat;
+    const playlistEmpty = globals.playlist.getTracks().every((t) => t.getSamples().length === 0 && t.getPatternClips().length === 0);
+    beatEdit.addPattern();
+    if (beat.patterns.length === 1 && playlistEmpty) beat.setScope("pattern");
+}
+
 function attach(headerId: string, items: () => Promise<MenuItem[]>): void {
     const header = document.getElementById(headerId)!;
     let open: HTMLElement | null = null;
@@ -117,12 +191,21 @@ function attach(headerId: string, items: () => Promise<MenuItem[]>): void {
 
 function isTyping(target: EventTarget | null): boolean {
     const el = target as HTMLElement | null;
-    return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+    return !!el && (el.tagName === "INPUT" || el.tagName === "SELECT" || el.tagName === "TEXTAREA" || el.isContentEditable);
 }
 
 export function installMenus(): void {
     attach("header_menu_file", fileItems);
     attach("header_menu_edit", editItems);
+    attach("header_menu_patterns", async () => patternItems());
+    attach("header_pattern_caret", async () => patternItems());
+
+    // space starts and pauses playback, whichever window is in front
+    document.addEventListener("keydown", (e) => {
+        if (e.code !== "Space" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || isTyping(e.target)) return;
+        e.preventDefault();
+        globals.engine.toggle().catch((err) => console.error("could not start playback", err));
+    });
 
     document.addEventListener("keydown", (e) => {
         if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -134,6 +217,7 @@ export function installMenus(): void {
         else if ((key === "z" && e.shiftKey) || key === "y") edit.redo();
         else if (key === "s" && !e.shiftKey) void session.save();
         else if (key === "s" && e.shiftKey) void session.saveAs();
+        else if (key === "e") void exportWav("pcm24");
         else if (key === "o") void session.openProject();
         else if (key === "n") void session.newProject();
         else handled = false;

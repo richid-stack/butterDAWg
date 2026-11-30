@@ -9,7 +9,10 @@ export interface toolbarButtonOptions {
 
 export enum WindowType {
     Playlist,
-    Mixer
+    Mixer,
+    ChannelRack,
+    PianoRoll,
+    Instrument,
 }
 
 export abstract class Window {

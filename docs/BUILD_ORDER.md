@@ -97,17 +97,25 @@ Phase 3 notes (what was built, and what was left on purpose):
 
 Goal: make, save and export a trap beat.
 
-- [ ] `src/instruments/Sampler.ts`: zones, velocity ranges, loop points, ADSR, choke groups, streaming loader.
-- [ ] SFZ-subset parser: regions, key and velocity ranges, loops, envelopes, round-robin, key switches.
-- [ ] A channel rack window in the existing window frame, listing instruments and their patterns.
-- [ ] Pattern model and step sequencer UI: 16, 32 and 64 steps, per-step velocity, probability, ratchet, pitch and pan, swing.
-- [ ] Piano roll window drawn on canvas like the playlist: note draw, move, resize, velocity lane, quantise, scale highlight, computer-keyboard and Web MIDI input.
-- [ ] Hi-hat roll tool and slide notes.
-- [ ] User libraries: point the app at a folder, index it in place (never copied into the repo or installer), map kit folders to the 16-pad rack by name and layout, and mark a library *bundleable* only on your confirmation.
-- [ ] Patterns as playlist clips, using the existing PAT and SONG toggle in the header.
-- [ ] Export WAV from the File menu using the offline render path from phase 2.
+- [x] `src/instruments/` (`Instrument.ts`, `zones.ts`, `envelope.ts`): zones, velocity ranges, loop points, ADSR, choke groups, streaming loader.
+- [x] SFZ-subset parser: regions, key and velocity ranges, loops, envelopes, round-robin, key switches.
+- [x] A channel rack window in the existing window frame, listing instruments and their patterns.
+- [x] Pattern model and step sequencer UI: 16, 32 and 64 steps, per-step velocity, probability, ratchet, pitch and pan, swing.
+- [x] Piano roll window drawn on canvas like the playlist: note draw, move, resize, velocity lane, quantise, scale highlight, computer-keyboard and Web MIDI input.
+- [x] Hi-hat roll tool and slide notes.
+- [x] User libraries: point the app at a folder, index it in place (never copied into the repo or installer), map kit folders to the 16-pad rack by name and layout, and mark a library *bundleable* only on your confirmation.
+- [x] Patterns as playlist clips, using the existing PAT and SONG toggle in the header.
+- [x] Export WAV from the File menu using the offline render path from phase 2.
 
 Done when: you can build an eight-bar trap beat with an 808 and hi-hat rolls, save it and export it.
+
+Phase 4 notes (what was built, and what was left on purpose):
+
+- How it works, the controls and the limits are in `docs/BEAT.md`. The gate is `npm run test:gate`: it builds an eight-bar trap beat with the mouse (a library, a drum kit, a two-bar pattern, a hat roll, a sliding 808, a copy of the pattern, both on the playlist), saves, quits, starts the app again, reopens and exports a 24-bit WAV, then reads the file back (length, sound on every beat, the 808 at F1, eight hits in the roll, headroom). `npm run test:beat` covers the model and the engine underneath, and `npm test` the pure parts. Both run in CI now. The tests were checked by breaking the code and the beat on purpose and seeing the right check fail. Screenshots: `docs/progress/phase4-*.png`.
+- Notes are the one data model: the step sequencer and the piano roll are two views of the same list.
+- The gate found three things that are fixed: a default kit clipped at twice full scale (pads now start at a level for their kind), a kit's pads left the first mixer channels under their generic names (now named, and undo restores them), and the claim of bit-identical renders was too strong (the browser adds mixer channels in an order that can change, so two renders can differ by a step of 24-bit audio; the tests allow four steps and compare the saved project data exactly).
+- The nine findings of the automated review of Phase 3 (PR 3) were fixed first, in commit 91e23ea.
+- Left for later on purpose: a master strip, a limiter and metering (Phase 6, with the pan law setting); a handle for where a slide starts; a horizontal scrollbar in the roll; MIDI input has not been run with a device. The starter kit (`files/starter-kit`) is synthesised and CC0; the person's own libraries are indexed in place and nothing of theirs is bundled until they confirm the rights in the app. The description of what is in their libraries is still to come.
 
 ## Phase 5: Sound
 

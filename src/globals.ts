@@ -6,11 +6,17 @@ import { Track } from "./core/Track";
 import { TrackComponent } from "./Track";
 import { Channel } from "./core/Channel";
 import { Engine } from "./engine/Engine";
+import { Beat } from "./beat/Beat";
 import { files } from "./platform/files";
 
 class Globals {
 	mixer: Mixer;
 	playlist: Playlist;
+	// the instruments of the channel rack and the patterns made for them
+	beat: Beat;
+	// where the mouse last was while something was being dragged from the sidebar, and who wants to take a drop of it
+	lastMouse = { x: 0, y: 0 };
+	dropTargets: Array<(item: import("./PaletteItem").Item, x: number, y: number) => boolean> = [];
 
 	tracks: Array<TrackComponent> = [];
 	channels: Array<Channel> = [];
@@ -95,7 +101,9 @@ export class Draggable {
 	element: HTMLElement;
 
 	initializeDragListener() {
-		this.element.addEventListener("mousedown", () => {
+		this.element.addEventListener("mousedown", (e) => {
+			// only the main button drags; a right click opens a menu
+			if (e.button !== 0) { return; }
 			globals.current_drag_element = this;
 		});
 	}
@@ -114,7 +122,8 @@ document.addEventListener("mouseup", () => {
 	if (globals.current_drag_element !== null) {
 		globals.current_drag_element.onDragEnd();
 		drag_container.style.display = "none";
-		drag_container.firstChild.remove();
+		// a click that never moved has not made the dragged copy yet
+		drag_container.firstChild?.remove();
 		globals.current_drag_element = null;
 		globals.current_drag_element_preview = null;
 	}

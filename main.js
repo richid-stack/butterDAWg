@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const { createProjectStore } = require('./projects-main')
+const { createLibraryStore } = require('./libraries-main')
 
 const TEST_MODE = process.env.BDP_TEST === '1'
 // tests keep the recent list and the recovery file away from the real ones
@@ -29,6 +30,7 @@ const READABLE_ROOTS = ["files", "plugins"].map(d => path.join(APP_ROOT, d));
 
 let mainWindow = null;
 let store = null; // the project files (projects-main.js), made once the app is ready
+let libraries = null; // the sample libraries the user added (libraries-main.js)
 let dirty = false; // unsaved work in the open project, reported by the page
 let forceClose = false; // the page has asked and the user has answered: close now
 
@@ -46,8 +48,8 @@ async function resolveReadable(requested) {
     }
     const real = await fs.promises.realpath(path.resolve(APP_ROOT, requested));
     const roots = [];
-    // the app's own folders, the assets folder of each project the user has opened or saved, and (in tests) extra folders
-    for (const r of [...READABLE_ROOTS, ...(store ? store.extraReadableRoots() : []), ...TEST_READ_ROOTS]) {
+    // the app's own folders, the assets folder of each project the user has opened or saved, the user's libraries, and (in tests) extra folders
+    for (const r of [...READABLE_ROOTS, ...(store ? store.extraReadableRoots() : []), ...(libraries ? libraries.roots() : []), ...TEST_READ_ROOTS]) {
         try { roots.push(await fs.promises.realpath(r)); } catch { /* folder missing */ }
     }
     if (!roots.some(r => isInside(real, r))) {
@@ -98,6 +100,15 @@ const createWindow = () => {
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
 
+    // the page may ask for exactly one thing: MIDI keyboards (not sysex), for the piano roll. Nothing else.
+    const allowed = new Set(['midi'])
+    win.webContents.session.setPermissionRequestHandler((contents, permission, callback) => {
+        callback(contents === win.webContents && allowed.has(permission))
+    })
+    win.webContents.session.setPermissionCheckHandler((contents, permission) => {
+        return (!contents || contents === win.webContents) && allowed.has(permission)
+    })
+
     win.loadFile('index.html')
 
     // Closing the window with unsaved work asks the page first (it shows "Save changes?").
@@ -109,8 +120,8 @@ const createWindow = () => {
             win.webContents.send('app:close-requested')
             return
         }
-        // a normal exit: there is nothing left to recover
-        if (store) store.clearRecoverySync()
+        // a normal exit: there is nothing left to recover (but a crashed page never got to save, so its work stays recoverable)
+        if (store && !win.webContents.isCrashed()) store.clearRecoverySync()
     })
 
     mainWindow = win;
@@ -134,8 +145,12 @@ async function chooseFolder(kind, suggestedName) {
     return r.canceled ? null : r.filePath
 }
 
+// The one file the user chose to export to. The page can write that file once, and nothing else.
+let exportTarget = null
+
 app.whenReady().then(() => {
     store = createProjectStore({ userData: app.getPath('userData') })
+    libraries = createLibraryStore({ userData: app.getPath('userData') })
     handle("fs:readFile", async (p) => {
         const data = await fs.promises.readFile(await resolveReadable(p));
         // hand over a plain Uint8Array of exactly the file's bytes
@@ -171,6 +186,54 @@ app.whenReady().then(() => {
         if (!dir) return null
         store.grantSave(dir)
         return path.resolve(dir)
+    });
+    // ---- sample libraries: folders the user added, read in place
+    handle("library:list", () => libraries.all());
+    handle("library:add", async () => {
+        const scripted = TEST_MODE && globalThis.__bdpTestDialogs && globalThis.__bdpTestDialogs.library
+        let dir
+        if (scripted && scripted.length > 0) {
+            dir = scripted.shift()
+        } else {
+            const r = await dialog.showOpenDialog(mainWindow, { title: 'Add a sample library', buttonLabel: 'Add', properties: ['openDirectory'] })
+            dir = r.canceled ? null : r.filePaths[0]
+        }
+        return dir ? libraries.add(dir) : null
+    });
+    handle("library:remove", (id) => libraries.remove(String(id)));
+    handle("library:setBundle", (id, bundle) => libraries.setBundle(String(id), bundle === true));
+
+    handle("export:pickFile", async (suggestedName, extension) => {
+        const ext = String(extension || 'wav').replace(/[^a-z0-9]/gi, '').toLowerCase() || 'wav'
+        const scripted = TEST_MODE && globalThis.__bdpTestDialogs && globalThis.__bdpTestDialogs.export
+        let file
+        if (scripted && scripted.length > 0) {
+            file = scripted.shift()
+        } else {
+            const r = await dialog.showSaveDialog(mainWindow, {
+                title: 'Export',
+                buttonLabel: 'Export',
+                defaultPath: path.join(app.getPath('documents'), 'butterDAWg', String(suggestedName || 'Untitled') + '.' + ext),
+                filters: [{ name: ext.toUpperCase() + ' audio', extensions: [ext] }],
+            })
+            file = r.canceled ? null : r.filePath
+        }
+        if (!file) return null
+        file = path.resolve(file)
+        if (path.extname(file).toLowerCase() !== '.' + ext) file += '.' + ext
+        exportTarget = file
+        return file
+    });
+    handle("export:writeFile", async (file, bytes) => {
+        if (!exportTarget || path.resolve(String(file)) !== exportTarget) throw new Error("that file was not chosen in the export dialog")
+        const target = exportTarget
+        exportTarget = null
+        if (!(bytes instanceof Uint8Array)) throw new Error("expected bytes")
+        await fs.promises.mkdir(path.dirname(target), { recursive: true })
+        // written next to the target and moved into place, so a failed export never leaves half a file
+        const temp = target + '.part'
+        await fs.promises.writeFile(temp, bytes)
+        await fs.promises.rename(temp, target)
     });
     handle("project:copyAssets", (dir, items) => store.copyAssets(dir, items, resolveReadable));
     handle("project:write", (dir, text) => store.writeProject(dir, text));

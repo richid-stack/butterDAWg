@@ -1,0 +1,40 @@
+/* the piano roll */
+
+.roll_who {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    min-width: 80px;
+    background: var(--bg-dark);
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
+    cursor: pointer;
+}
+.roll_who:hover { background: var(--bg-medium); }
+.roll_who.empty { color: #8b979e; }
+
+.roll_area {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 58px 1fr;
+    grid-template-rows: 1fr 86px;
+}
+
+.roll_keys, .roll_grid, .roll_lane { position: relative; overflow: hidden; }
+.roll_grid { cursor: crosshair; }
+.roll_lane { cursor: ns-resize; border-top: 1px solid #000; }
+.roll_keys { cursor: pointer; border-right: 1px solid #000; }
+.roll_lane_label {
+    border-top: 1px solid #000;
+    border-right: 1px solid #000;
+    background: var(--channel-bg);
+    color: #8b979e;
+    font-size: 10px;
+    padding: 4px;
+}
+
+.roll_canvas { position: absolute; left: 0; top: 0; display: block; }
+.roll_overlay { pointer-events: none; }
