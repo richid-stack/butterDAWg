@@ -92,6 +92,7 @@ const dialogs = (app, d) => app.evaluate((_, x) => { globalThis.__bdpTestDialogs
   const lib = path.join(scratch, "Trap Drums");
   fs.mkdirSync(path.join(lib, "Kit 1"), { recursive: true });
   for (const f of fs.readdirSync(path.join(root, "files", "starter-kit"))) fs.copyFileSync(path.join(root, "files", "starter-kit", f), path.join(lib, "Kit 1", f));
+  fs.writeFileSync(path.join(lib, "Kit 1", "notes.txt"), "not a sound");
   const projectDir = path.join(scratch, "projects", "Eight bar trap");
   const wavA = path.join(scratch, "trap-a.wav");
   const wavB = path.join(scratch, "trap-b.wav");
@@ -140,12 +141,24 @@ const dialogs = (app, d) => app.evaluate((_, x) => { globalThis.__bdpTestDialogs
   const namesBefore = await mixerNames();
 
   // ---- 1. a library, and a drum kit from it
+  // the page can read a library only once the person has added it with the native dialog
+  const readable = (p) => g((x) => window.bridge.fs.list(x).then(() => "read", () => "refused"), p);
+  check("a library cannot be read before it is added", (await readable(path.join(lib, "Kit 1"))) === "refused");
   await dialogs(app, { library: [lib] });
   await page.click(".sidebar_add");
   await page.waitForSelector(".sidebar_library");
+  check("after adding it, it can be read", (await readable(path.join(lib, "Kit 1"))) === "read");
+  check("the folder above it still cannot", (await readable(scratch)) === "refused");
   await page.click(".sidebar_library");
   await page.waitForSelector("text=Kit 1");
   await page.click("text=Kit 1");
+  await page.waitForSelector("text=Closed Hat.wav");
+  check("the folder lists its sounds and not the text file", (await page.locator("text=notes.txt").count()) === 0);
+  await page.fill(".sidebar_search_input", "hat");
+  await page.waitForSelector(".sidebar_results .sidebar_result_where");
+  const found = await page.locator(".sidebar_results .sidebar_item_lvl1_text").allTextContents();
+  check("searching the library for a word finds the sounds with it", found.length === 2 && found.every((n) => /hat/i.test(n)), found.join(" | "));
+  await page.fill(".sidebar_search_input", "");
   await page.waitForSelector("text=Closed Hat.wav");
   await page.click(".sidebar_item_lvl1:has(.sidebar_item_lvl1_text:text-is('Kit 1'))", { button: "right" });
   await page.click(".context_menu >> text=Load as drum kit");

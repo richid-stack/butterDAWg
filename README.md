@@ -38,9 +38,12 @@ npm run test:engine   # the real audio engine: file formats, stereo, render-vers
                       # (add -- --long for a real five-minute timing run)
 npm run test:project  # the real app: save, close and reopen; undo and redo of every edit; crash recovery
                       # (add -- --shots to write docs/progress/phase3-*.png)
+npm run test:beat     # the real app with a beat: patterns, samplers, drum kits, libraries, live against render
+npm run test:gate     # the Phase 4 gate: builds an eight-bar trap beat with the mouse, saves, reopens, exports
+                      # (run npm run build first; GATE_SHOTS=folder writes a screenshot of each step)
 npm run shot -- name  # screenshot to docs/progress/name.png
 ```
-`smoke`, `test:engine`, `test:project` and `shot` need `xvfb` (and ImageMagick for `shot`) on Linux; the three tests
+`smoke`, `test:engine`, `test:project`, `test:beat`, `test:gate` and `shot` need `xvfb` (and ImageMagick for `shot`) on Linux; the tests
 also need the `playwright` or `playwright-core` package, and `test:engine` uses `ffmpeg` if it is
 installed (to make MP3, FLAC and OGG test files). Electron 45 downloads its binary the first time it
 runs; `node node_modules/electron/install.js` fetches it up front.
