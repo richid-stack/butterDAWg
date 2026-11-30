@@ -753,12 +753,17 @@ async function selectPlugin(page, slot, name) {
       await page.evaluate(() => window.__bdp.edit.renameChannel(window.__bdp.globals.mixer.getChannels()[2], "After the crash"));
       await page.evaluate(() => window.__bdp.session.autosaveNow());
       const proc = app.process();
+      // close the window once the app knows that the page is gone (on a slow machine the crash report takes a
+      // while, and a fixed wait closed the window before the app knew), or after ten seconds if it never says
       await app.evaluate(({ BrowserWindow }) => {
         const win = BrowserWindow.getAllWindows()[0];
+        let closed = false;
+        const close = () => { if (!closed) { closed = true; win.close(); } };
+        win.webContents.once("render-process-gone", () => setTimeout(close, 300));
+        setTimeout(close, 10000);
         win.webContents.forcefullyCrashRenderer();
-        setTimeout(() => win.close(), 500);
       });
-      await new Promise((resolve) => { proc.once("exit", resolve); setTimeout(resolve, 8000); });
+      await new Promise((resolve) => { proc.once("exit", resolve); setTimeout(resolve, 20000); });
       check("the recovery file survives closing a crashed window", fs.existsSync(path.join(fresh, "recovery", "recovery.json")));
       const { app: again, page: page2 } = await launch({ data: fresh, wait: false });
       await page2.locator(".dialog_box").first().waitFor({ timeout: 15000 });
